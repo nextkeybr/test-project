@@ -441,6 +441,7 @@ function startTask(a, task) {
     if (parser === 'claude-stream') {
       let o;
       try { o = JSON.parse(line); } catch { return log(id, line); }
+      if (o.type === 'rate_limit_event') setUsage('claude', claudeUsageFrom(o));
       if (o.type === 'assistant' && o.message?.content) {
         for (const c of o.message.content) {
           if (c.type === 'text' && c.text) { assistantText += c.text + '\n'; c.text.split('\n').forEach((l) => log(id, '💬 ' + l)); }
@@ -528,6 +529,7 @@ function killTree(child) {
 const DELEG_RE = /<업무\s+to="([^"]+)"\s*>([\s\S]*?)<\/업무>/g;
 
 function finishTask(a, task, outBefore, ok, text) {
+  if ((task.engine || a.cfg.engine) === 'codex' && task.startedAt) setTimeout(() => readCodexUsage(task.startedAt), 1500);
   const id = a.cfg.id;
   const job = jobs[task.jobId];
   a.current = null;
@@ -718,7 +720,7 @@ async function handle(req, res) {
   if (p === '/api/state') {
     const bg = backgroundUrl();
     return json(res, {
-      lead: LEAD, mock: MOCK, background: bg, ffmpeg: HAS_FFMPEG, desktopIcon: currentIcon(), appIcons: APP_ICONS, engines: enginesInfo(), charTypes: CHAR_TYPES,
+      lead: LEAD, mock: MOCK, background: bg, ffmpeg: HAS_FFMPEG, usage, desktopIcon: currentIcon(), appIcons: APP_ICONS, engines: enginesInfo(), charTypes: CHAR_TYPES,
       agents: order.map(snapshot),
       logs: Object.fromEntries(order.map((id) => [id, agents[id].log.slice(-200)])),
       chat: chat.slice(-200),
@@ -850,6 +852,14 @@ async function handle(req, res) {
   if (p === '/api/setup/cancel' && req.method === 'POST') {
     if (setupProc) { killTree(setupProc); setupProc = null; }
     return json(res, { ok: true });
+  }
+  if (p === '/api/usage/check' && req.method === 'POST') {
+    const body = await readBody(req);
+    const engine = String(body.engine || '');
+    if (!['claude', 'codex'].includes(engine)) return json(res, { error: '알 수 없는 AI예요' }, 400);
+    if (MOCK) { setUsage(engine, { five: { used: Math.round(Math.random() * 60), resetsAt: Date.now() + 3 * 3600e3 }, week: { used: Math.round(Math.random() * 40), resetsAt: Date.now() + 4 * 86400e3 } }); return json(res, { ok: true }); }
+    const ok = await probeUsage(engine);
+    return json(res, ok ? { ok: true } : { error: '사용량 정보를 받지 못했어요. 로그인 상태를 확인해 주세요' });
   }
   if (p === '/api/desktop-icon' && req.method === 'POST') {
     const body = await readBody(req);
@@ -1120,6 +1130,104 @@ function runSetupTask(kind, what) {
     proc.on('error', (e) => end(-1, e.code === 'ENOENT' ? `${c[0]} 프로그램을 찾을 수 없음 (ENOENT)` : e.message));
     proc.on('close', (code) => end(code));
   });
+}
+
+// ---------- AI 남은 사용량 (Claude, GPT) ----------
+// 추가 비용 없이: 직원이 일할 때 AI가 알려주는 사용량 정보를 받아서 보여줌.
+// Claude: 작업 중 실시간 (rate_limit_event). GPT(Codex): 작업 중 20초마다 Codex 기록 파일을 읽음.
+const USAGE_FILE = path.join(DATA, 'usage.json');
+let usage = {};
+try { usage = readJson(USAGE_FILE); } catch { usage = {}; }
+function setUsage(engine, win) {
+  if (!win || (!win.five && !win.week)) return;
+  const prev = usage[engine] || {};
+  usage[engine] = { five: win.five || prev.five || null, week: win.week || prev.week || null, at: Date.now() };
+  fs.writeFile(USAGE_FILE, JSON.stringify(usage, null, 1), () => {});
+  emit('usage', usage);
+}
+// Claude: utilization 은 0~1 비율
+function claudeUsageFrom(o) {
+  const w = o.rate_limit_info?.unifiedWindows || {};
+  const pick = (x) => (x && typeof x.utilization === 'number' ? { used: Math.round(Math.min(1, x.utilization > 1 ? x.utilization / 100 : x.utilization) * 1000) / 10, resetsAt: x.resetsAt ? x.resetsAt * 1000 : null } : null);
+  return { five: pick(w.five_hour), week: pick(w.seven_day) };
+}
+// Codex: 기록 속 { used_percent, window_minutes, resets_at } 묶음을 찾아 5시간/주간으로 나눔
+function codexUsageFrom(obj) {
+  const wins = [];
+  const walk = (v, key) => {
+    if (!v || typeof v !== 'object') return;
+    if (typeof v.used_percent === 'number') { wins.push({ key, used: v.used_percent, minutes: v.window_minutes, resets: v.resets_at || (v.resets_in_seconds ? Date.now() / 1000 + v.resets_in_seconds : null) }); return; }
+    for (const [k, x] of Object.entries(v)) walk(x, k);
+  };
+  walk(obj, '');
+  if (!wins.length) return null;
+  const out = {};
+  for (const w of wins) {
+    const slot = w.minutes ? (w.minutes <= 600 ? 'five' : 'week') : (/second/.test(w.key) ? 'week' : 'five');
+    out[slot] = { used: Math.round(w.used * 10) / 10, resetsAt: w.resets ? (w.resets > 1e12 ? w.resets : w.resets * 1000) : null };
+  }
+  return out;
+}
+function readCodexUsage(sinceMs) {
+  const base = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
+  if (!fs.existsSync(base)) return;
+  const files = [];
+  const walk = (dir, depth) => {
+    let list = [];
+    try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of list) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory() && depth < 4) walk(f, depth + 1);
+      else if (e.isFile() && e.name.endsWith('.jsonl')) { try { const st = fs.statSync(f); if (st.mtimeMs >= sinceMs - 5000) files.push({ f, m: st.mtimeMs, size: st.size }); } catch {} }
+    }
+  };
+  // 최근 날짜 폴더만 (오늘, 어제)
+  for (const d of [new Date(), new Date(Date.now() - 86400000)]) walk(path.join(base, String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')), 3);
+  files.sort((a, b) => b.m - a.m);
+  for (const { f, size } of files.slice(0, 3)) {
+    try {
+      const fd = fs.openSync(f, 'r');
+      const len = Math.min(size, 400000);
+      const b = Buffer.alloc(len);
+      fs.readSync(fd, b, 0, len, size - len);
+      fs.closeSync(fd);
+      const lines = b.toString('utf8').split('\n').filter((l) => l.includes('used_percent'));
+      for (let i = lines.length - 1; i >= 0; i--) {
+        try { const u = codexUsageFrom(JSON.parse(lines[i])); if (u) return setUsage('codex', u); } catch {}
+      }
+    } catch {}
+  }
+}
+// GPT 직원이 일하는 동안 20초마다 확인 (파일만 읽으므로 사용량이 들지 않음). 일이 없으면 멈춤.
+setInterval(() => {
+  const running = order.map((id) => agents[id].current).filter((t) => t && (t.engine || agents[t.agentId]?.cfg.engine) === 'codex');
+  if (running.length) readCodexUsage(Math.min(...running.map((t) => t.startedAt)));
+}, 20000);
+// 지금 바로 확인 (아주 짧은 질문을 한 번 보내므로 사용량이 조금 듦)
+async function probeUsage(engine) {
+  const dir = path.join(DATA, 'probe');
+  fs.mkdirSync(dir, { recursive: true });
+  const start = Date.now();
+  if (engine === 'claude') {
+    const r = await new Promise((resolve) => {
+      let out = '';
+      const c = spawn('claude', ['-p', 'Reply with only: ok', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', '--permission-mode', 'dontAsk'], { cwd: dir, shell: IS_WIN, windowsHide: true, env: process.env });
+      c.stdin.end();
+      c.stdout.on('data', (d) => { out += d; });
+      c.on('error', () => resolve(''));
+      c.on('close', () => resolve(out));
+      setTimeout(() => { try { c.kill(); } catch {} }, 90000);
+    });
+    for (const l of r.split('\n')) { try { const o = JSON.parse(l); if (o.type === 'rate_limit_event') setUsage('claude', claudeUsageFrom(o)); } catch {} }
+    return !!usage.claude && usage.claude.at >= start;
+  }
+  if (engine === 'codex') {
+    const args = ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', 'Reply with only: ok'];
+    await runQuiet('codex', IS_WIN ? ['-c', `windows.sandbox=${SET.codexWindowsSandbox ?? 'unelevated'}`, ...args] : args, 120000);
+    readCodexUsage(start);
+    return !!usage.codex && usage.codex.at >= start;
+  }
+  return false;
 }
 
 // ---------- 바탕화면 아이콘 고르기 ----------

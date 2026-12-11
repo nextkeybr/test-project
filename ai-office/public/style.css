@@ -253,3 +253,19 @@ button, input { font: inherit; }
 .icon-pick button:hover { border-color: #ffd0dc; }
 .icon-pick button.on { border-color: var(--pink); background: #fff0f4; }
 .icon-pick img { width: 100%; max-width: 64px; display: block; margin: 0 auto; }
+
+/* AI 남은 사용량 */
+.usage-bar { position: absolute; top: 2.2%; left: 1.4%; z-index: 3000; display: flex; gap: 6px; flex-wrap: wrap; max-width: 70%; }
+.usage-chip { display: flex; align-items: center; gap: 7px; background: rgba(255,255,255,.94); border: 1px solid var(--line); border-radius: 99px; padding: 4px 11px 4px 9px; font-size: 12px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.06); white-space: nowrap; }
+.usage-chip b { font-weight: 800; }
+.usage-chip .meter { width: 44px; height: 7px; border-radius: 99px; background: #eee3e7; overflow: hidden; }
+.usage-chip .meter i { display: block; height: 100%; border-radius: 99px; }
+.usage-chip .age { color: var(--muted); font-size: 11px; }
+.u-ok { color: #2a9a63; } .u-ok-bg { background: #3fbf7f; }
+.u-mid { color: #c27f14; } .u-mid-bg { background: #f2a93b; }
+.u-low { color: #d6336c; } .u-low-bg { background: #ff6b8b; }
+.usage-pop { position: fixed; z-index: 5000; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.14); width: 290px; font-size: 13px; }
+.usage-pop h4 { margin: 0 0 8px; font-size: 14px; }
+.usage-pop .row { display: flex; justify-content: space-between; padding: 3px 0; }
+.usage-pop small { display: block; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+.usage-pop .btn { margin-top: 8px; width: 100%; }

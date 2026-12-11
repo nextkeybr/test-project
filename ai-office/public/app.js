@@ -215,11 +215,13 @@ async function init() {
   if (st.mock) $('#mockBadge').classList.remove('hidden');
   S.ffmpeg = st.ffmpeg;
   S.engines = st.engines || [];
+  S.usage = st.usage || {};
   S.appIcons = st.appIcons || [];
   setIcon(st.desktopIcon);
   S.charTypes = st.charTypes || [];
   buildScene(st.background);
-  renderStaff(); renderChat(); renderFiles(); renderConsole(true);
+  renderStaff(); renderChat(); renderFiles(); renderConsole(true); renderUsage();
+  setInterval(renderUsage, 60000); // "몇 분 전" 글자 갱신
   setInterval(idleChatter, 4500);
 
   checkVersion();
@@ -255,6 +257,7 @@ async function init() {
   es.addEventListener('chat', (ev) => { S.chat.push(JSON.parse(ev.data)); renderChat(); });
   es.addEventListener('files', (ev) => { S.files = JSON.parse(ev.data); renderFiles(); });
   es.addEventListener('roster', () => location.reload());
+  es.addEventListener('usage', (ev) => { S.usage = JSON.parse(ev.data); renderUsage(); });
   es.addEventListener('desktop-icon', (ev) => setIcon(JSON.parse(ev.data).name));
   es.addEventListener('setup-log', (ev) => {
     const pre = $('#suLog');
@@ -822,5 +825,64 @@ $('#suInputForm').addEventListener('submit', (e) => {
   $('#suInput').value = '';
   api('/api/setup/input', { text: v });
 });
+
+// ---------- AI 남은 사용량 ----------
+const ENGINE_NAME = { claude: 'Claude', codex: 'GPT' };
+function ago(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return '방금';
+  if (m < 60) return `${m}분 전`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h}시간 전` : `${Math.round(h / 24)}일 전`;
+}
+function untilText(t) {
+  if (!t) return '';
+  const m = Math.max(0, Math.round((t - Date.now()) / 60000));
+  if (m < 60) return `${m}분 뒤 초기화`;
+  const h = Math.floor(m / 60);
+  return h < 48 ? `${h}시간 ${m % 60}분 뒤 초기화` : `${Math.round(h / 24)}일 뒤 초기화`;
+}
+const level = (left) => (left >= 50 ? 'u-ok' : left >= 20 ? 'u-mid' : 'u-low');
+function usedEngines() {
+  const set = new Set(S.order.map((id) => S.agents[id].engine));
+  return ['claude', 'codex'].filter((e) => set.has(e) || S.usage?.[e]);
+}
+function renderUsage() {
+  const bar = $('#usageBar');
+  if (!bar) return;
+  bar.innerHTML = usedEngines().map((e) => {
+    const u = S.usage?.[e];
+    if (!u) return `<span class="usage-chip" data-eng="${e}"><b>${ENGINE_NAME[e]}</b><span class="age">남은 양 확인 전</span></span>`;
+    // 둘 중 더 적게 남은 쪽을 대표로 표시
+    const wins = [['5시간', u.five], ['주간', u.week]].filter(([, w]) => w);
+    const [label, w] = wins.sort((a, b) => b[1].used - a[1].used)[0];
+    const left = Math.max(0, Math.round(100 - w.used));
+    return `<span class="usage-chip" data-eng="${e}" title="자세히 보기"><b>${ENGINE_NAME[e]}</b><span class="meter"><i class="${level(left)}-bg" style="width:${left}%"></i></span><b class="${level(left)}">${left}%</b><span class="age">${label} · ${ago(u.at)}</span></span>`;
+  }).join('');
+  bar.querySelectorAll('.usage-chip').forEach((c) => c.addEventListener('click', (ev) => { ev.stopPropagation(); usagePop(c.dataset.eng, c); }));
+}
+function usagePop(e, anchor) {
+  document.querySelector('.usage-pop')?.remove();
+  const u = S.usage?.[e];
+  const row = (name, w) => w ? `<div class="row"><span>${name}</span><b class="${level(100 - w.used)}">${Math.max(0, Math.round(100 - w.used))}% 남음</b></div><div class="row"><span></span><span class="muted small">${untilText(w.resetsAt)}</span></div>` : `<div class="row"><span>${name}</span><span class="muted">정보 없음</span></div>`;
+  const m = document.createElement('div');
+  m.className = 'usage-pop';
+  m.innerHTML = `<h4>${ENGINE_NAME[e]} 남은 사용량</h4>${u ? row('5시간 한도', u.five) + row('주간 한도', u.week) + `<small>${ago(u.at)} 기준</small>` : '<small>아직 정보가 없어요. 직원이 이 AI로 일하면 자동으로 채워져요.</small>'}
+    <small>직원이 일하는 동안에는 추가 사용량 없이 자동으로 업데이트돼요.</small>
+    <button type="button" class="btn sm" id="usageCheck">지금 확인하기 (아주 짧은 질문 1번, 사용량 조금 듦)</button>`;
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.min(r.left, innerWidth - 300) + 'px';
+  m.style.top = (r.bottom + 6) + 'px';
+  document.body.appendChild(m);
+  m.addEventListener('click', (ev) => ev.stopPropagation());
+  m.querySelector('#usageCheck').addEventListener('click', async (ev) => {
+    ev.target.disabled = true;
+    ev.target.textContent = '확인 중... (최대 1~2분)';
+    const j = await api('/api/usage/check', { engine: e });
+    if (j.ok) { toast(`${ENGINE_NAME[e]} 사용량을 확인했어요`); m.remove(); }
+    else { ev.target.disabled = false; ev.target.textContent = '다시 시도'; }
+  });
+}
+document.addEventListener('click', () => document.querySelector('.usage-pop')?.remove());
 
 init();
