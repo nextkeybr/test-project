@@ -25,3 +25,9 @@ node render.mjs preview 4.3 14.2 21.5 25    # 스틸 (preview/)
 node render.mjs video --workers 4 --samples 5
 ffmpeg -i build/video.mp4 -i build/music.wav -c:v libx264 -crf 17 -c:a aac -b:a 320k -shortest welcome.mp4
 ```
+
+## 콜라주 리뉴얼 (Vox 스타일)
+- `collage/nmk_fetch.py`: 국립중앙박물관 소장품 중 **공공누리 제1유형(출처표시)** 표시를 확인한 이미지만 내려받음
+- `collage/build_assets.py`: 오브젝트 누끼 + 흰 가위선 테두리(`cut_*`), 찢어진 종이 조각(`frag_*`), 전체 화면 종이 텍스처(`paper.png`) 생성 → `assets/`
+- 출처 목록: `collage/credits.json` (영상 엔딩 우하단에도 "이미지 출처: 국립중앙박물관 · 공공누리 제1유형" 표기)
+- 렌더 시 크롬에 `--allow-file-access-from-files` 플래그 사용(로컬 이미지 로드)

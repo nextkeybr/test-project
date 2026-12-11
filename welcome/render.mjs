@@ -33,7 +33,7 @@ const shot = page => page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: W
 
 async function preview(times) {
   fs.mkdirSync(path.join(HERE, process.env.PREVIEW_DIR || 'preview'), { recursive: true });
-  const browser = await chromium.launch({ args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ args: ['--disable-gpu', '--allow-file-access-from-files'] });
   const page = await openPage(browser, +opt('samples', 1));
   for (const ts of times) {
     const f = Math.round(parseFloat(ts) * FPS);
@@ -46,7 +46,7 @@ async function preview(times) {
 }
 
 async function worker(id, f0, f1, samples, outFile) {
-  const browser = await chromium.launch({ args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ args: ['--disable-gpu', '--allow-file-access-from-files'] });
   const page = await openPage(browser, samples);
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-',
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '12', '-pix_fmt', 'yuv420p', '-r', String(FPS), outFile],

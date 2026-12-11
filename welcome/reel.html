@@ -22,8 +22,8 @@ const SAMPLES = (new URLSearchParams(location.search)).get('samples') | 0 || 5;
 const SHUTTER = 0.5;
 
 const K = {
-  night: '#0F0B10', ink: '#141217', hanji: '#F3EBDD', paper: '#F7F1E6', warm: '#FFD08A', glow: '#FFE6BD',
-  wood: '#3A2216', red: '#D23B2A', blue: '#24489E', yellow: '#EFB22B', green: '#1D7A5C', white: '#F8F3EA',
+  night: '#121015', ink: '#1E1A17', hanji: '#EDE2CC', paper: '#F0E7D6', warm: '#F2C27E', glow: '#FBE6C2',
+  wood: '#3A2418', red: '#C2412F', blue: '#2B4C8C', yellow: '#E0A53A', green: '#2E7A5E', white: '#F6EFE1',
 };
 const FAM = '"Pretendard", "Noto Sans SC", "Noto Sans Thai", "Noto Sans Devanagari", "Noto Sans Arabic", sans-serif';
 const F = (w, s) => `${w} ${s}px ${FAM}`;
@@ -172,6 +172,68 @@ function dancheongBand(c, x, y, w, h, p = 1) {
   }
 }
 
+
+// =====================================================================
+//  COLLAGE KIT — Vox-style paper: torn pieces, tape, museum stickers,
+//  stop-motion "boil" (12 fps jitter). Museum images: 국립중앙박물관, 공공누리 제1유형.
+// =====================================================================
+const ASSET_KEYS = ['cut_bando', 'cut_moonjar', 'cut_crown', 'cut_celadon', 'frag_tiger', 'frag_ilwol_wide', 'frag_ilwol_sun',
+  'frag_ilwol_moon', 'frag_chaek', 'frag_ssireum', 'frag_moran', 'frag_sipjang'];
+const IMG = {};
+let PAPER = null;
+function loadImg(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('asset ' + src)); im.src = src; }); }
+function boil(seed, t, amp = 1, fps = 12) {
+  const R = rng(seed * 7919 + Math.floor(t * fps) * 104729);
+  return { x: (R() - 0.5) * 4 * amp, y: (R() - 0.5) * 4 * amp, r: (R() - 0.5) * 0.012 * amp };
+}
+const tornCache = new Map();
+function tornPts(seed, w, h, amp) {
+  const k = seed + '|' + Math.round(w) + '|' + Math.round(h);
+  if (tornCache.has(k)) return tornCache.get(k);
+  const R = rng(seed), pts = [];
+  const edge = (x0, y0, x1, y1, nx, ny) => {
+    const n = Math.max(6, Math.round(Math.hypot(x1 - x0, y1 - y0) / 14)); let off = 0;
+    for (let i = 0; i < n; i++) { const u = i / n; off = clamp(off + (R() - 0.5) * amp * 0.8, -amp, amp);
+      const j = off + (R() - 0.5) * amp * 0.5; pts.push([lerp(x0, x1, u) + nx * j, lerp(y0, y1, u) + ny * j]); }
+  };
+  edge(-w / 2, -h / 2, w / 2, -h / 2, 0, 1); edge(w / 2, -h / 2, w / 2, h / 2, -1, 0);
+  edge(w / 2, h / 2, -w / 2, h / 2, 0, -1); edge(-w / 2, h / 2, -w / 2, -h / 2, 1, 0);
+  tornCache.set(k, pts); return pts;
+}
+function polyPath(c, pts, grow = 0) { c.beginPath(); pts.forEach((p, i) => { const l = Math.hypot(p[0], p[1]) || 1, x = p[0] + p[0] / l * grow, y = p[1] + p[1] / l * grow; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.closePath(); }
+// a torn piece of coloured paper with a white fibrous rim and a soft drop shadow
+function tornPiece(c, seed, x, y, w, h, rot, fill, o = {}) {
+  const amp = o.amp ?? Math.min(w, h) * 0.035 + 3, pts = tornPts(seed, w, h, amp), bo = boil(seed, NOW, o.boil ?? 1);
+  c.save(); c.translate(x + bo.x, y + bo.y); c.rotate(rot + bo.r); if (o.scale) c.scale(o.scale, o.scale);
+  if (o.shadow !== false) { c.save(); c.translate(6, 9); c.fillStyle = 'rgba(25,15,5,0.28)'; polyPath(c, pts, amp * 0.6); c.fill(); c.restore(); }
+  c.fillStyle = '#F7F1E4'; polyPath(c, pts, amp * 0.55); c.fill();       // white paper core at the torn edge
+  c.fillStyle = fill; polyPath(c, pts, -amp * 0.35); c.fill();
+  if (o.draw) { c.save(); polyPath(c, pts, -amp * 0.35); c.clip(); o.draw(c); c.restore(); }
+  c.restore();
+}
+function tape(c, seed, x, y, w, rot) {
+  const R = rng(seed), h = w * 0.32, bo = boil(seed + 3, NOW, 0.6);
+  c.save(); c.translate(x + bo.x, y + bo.y); c.rotate(rot); c.fillStyle = 'rgba(236,224,196,0.78)';
+  c.beginPath(); c.moveTo(-w / 2, -h / 2);
+  for (let i = 0; i <= 5; i++) c.lineTo(w / 2 + (R() - 0.5) * 6, -h / 2 + h * i / 5);
+  for (let i = 5; i >= 0; i--) c.lineTo(-w / 2 + (R() - 0.5) * 6, -h / 2 + h * i / 5);
+  c.closePath(); c.fill(); c.strokeStyle = 'rgba(160,140,100,0.25)'; c.lineWidth = 1; c.stroke(); c.restore();
+}
+// museum image (cut-out sticker or torn fragment) with stop-motion entrance + shadow
+function sticker(c, key, x, y, hgt, rot, t0, seed, o = {}) {
+  const im = IMG[key]; if (!im || NOW < t0) return;
+  const p = spring(NOW - t0, o.f ?? 2.6, 0.42), q = Math.floor((NOW - t0) * 12) / 12;   // entrance stepped at 12 fps
+  const ps = spring(q, o.f ?? 2.6, 0.42), bo = boil(seed, NOW, o.boil ?? 1);
+  const s = hgt / im.height * Math.max(0, ps) * (1 + (o.pulse || 0)), w = im.width * s, h = im.height * s;
+  const from = o.from || [0, 0];
+  c.save(); c.translate(x + bo.x + from[0] * (1 - Math.min(1, p)), y + bo.y + from[1] * (1 - Math.min(1, p)));
+  c.rotate(rot + bo.r + (1 - Math.min(1, ps)) * (o.spin ?? 0.25));
+  c.save(); c.globalAlpha = 0.32; c.filter = 'brightness(0) blur(6px)'; c.drawImage(im, -w / 2 + 10, -h / 2 + 14, w, h); c.restore();
+  c.drawImage(im, -w / 2, -h / 2, w, h);
+  c.restore();
+  if (o.tape) tape(c, seed + 11, x + o.tape[0] * w, y + o.tape[1] * h, Math.max(70, w * 0.28), o.tape[2] || 0.2);
+}
+
 // =====================================================================
 //  GREETINGS
 // =====================================================================
@@ -207,8 +269,26 @@ function langLabel(c, g, lt, n) {
   c.restore();
 }
 
+// per-card collage: torn strips, a museum fragment peeking in from an edge, tape
+const CARD_FRAG = ['frag_moran', 'frag_chaek', 'frag_sipjang', 'frag_ilwol_moon', null, 'frag_ssireum', 'frag_moran', 'frag_tiger',
+  'frag_ilwol_sun', null, 'frag_sipjang', 'frag_chaek', 'frag_ssireum', 'frag_ilwol_moon', 'frag_tiger', 'frag_moran'];
+function cardCollage(c, g, n, lt) {
+  const R = rng(n * 131 + 7), dark = [K.ink, K.blue, K.green, K.red].includes(g.bg);
+  const strip = dark ? mixc(g.bg, '#FFFFFF', 0.12) : mixc(g.bg, '#000000', 0.08);
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const c1 = corners[n % 4], c2 = corners[(n + 2) % 4];
+  // two torn strips of a slightly shifted paper colour
+  tornPiece(c, n * 17 + 1, 960 + c1[0] * (520 + R() * 200), 540 + c1[1] * (300 + R() * 80), 760, 150 + R() * 60, (R() - 0.5) * 0.5, strip);
+  tornPiece(c, n * 17 + 2, 960 + c2[0] * (600 + R() * 150), 540 + c2[1] * (330 + R() * 60), 620, 110 + R() * 50, (R() - 0.5) * 0.6, dark ? mixc(g.bg, K.hanji, 0.22) : mixc(g.bg, K.white, 0.5));
+  const fk = CARD_FRAG[(n - 3 + CARD_FRAG.length) % CARD_FRAG.length];
+  if (fk) {
+    const cc = corners[(n + 1) % 4];
+    sticker(c, fk, 960 + cc[0] * 770, 540 + cc[1] * 370, 430, cc[0] * cc[1] * 0.12 + (R() - 0.5) * 0.1, NOW - lt - 0.05, n * 31, { f: 3.2, spin: 0.15, tape: [cc[0] * -0.3, cc[1] * -0.45, 0.4] });
+  }
+}
 function drawGreeting(c, g, lt, n) {
   if (g.paper) paperBg(c, g.bg); else bg(c, g.bg);
+  cardCollage(c, g, n, lt);
   const dur = g.d, cx = 960, cy = 500;
   const big = g.d === 1 ? 330 : 300;
   const font = F(900, big);
@@ -465,20 +545,47 @@ function latticeWipe(c, t, a0, a1, b0, b1) {
 }
 const ANN_LBL = { fg: K.ink, lang: '한국어', ac: K.red };
 const HELLO_LBL = { fg: K.ink, lang: 'ENGLISH', ac: K.red };
-function sIntro(c, t) {
-  NOW = t;
+function introAnn(c, t) {
   paperBg(c, K.paper);
   const rg = c.createRadialGradient(960, 500, 60, 960, 500, 1100);
-  rg.addColorStop(0, 'rgba(255,236,205,0.55)'); rg.addColorStop(1, 'rgba(233,180,120,0.35)');
+  rg.addColorStop(0, 'rgba(255,236,205,0.5)'); rg.addColorStop(1, 'rgba(225,170,110,0.32)');
   c.fillStyle = rg; c.fillRect(-100, -100, W + 200, H + 200);
-  if (t < 3.03) {
-    annyeongSeq(c, t);
-    langLabel(c, ANN_LBL, t - 0.3, 1);
-  } else {
-    helloSeq(c, t);
-    if (t < 5.6) langLabel(c, HELLO_LBL, t - 3.25, 2);
+  tornPiece(c, 901, 260, 140, 700, 170, -0.08, mixc(K.red, K.paper, 0.35));
+  tornPiece(c, 902, 1680, 960, 760, 150, 0.06, mixc(K.blue, K.paper, 0.45));
+  sticker(c, 'frag_ilwol_moon', 1700, 250, 400, 0.1, 0.25, 77, { f: 3, tape: [-0.32, -0.46, -0.3] });
+  sticker(c, 'cut_moonjar', 250, 830, 330, -0.06, 0.5, 78, { f: 3 });
+  annyeongSeq(c, t);
+  langLabel(c, ANN_LBL, t - 0.3, 1);
+}
+function introHello(c, t) {
+  paperBg(c, '#EEE2CB');
+  const rg = c.createRadialGradient(960, 500, 60, 960, 500, 1100);
+  rg.addColorStop(0, 'rgba(255,240,215,0.45)'); rg.addColorStop(1, 'rgba(200,160,110,0.3)');
+  c.fillStyle = rg; c.fillRect(-100, -100, W + 200, H + 200);
+  tornPiece(c, 911, 1640, 170, 720, 160, 0.07, mixc(K.green, K.paper, 0.4));
+  tornPiece(c, 912, 300, 950, 800, 160, -0.05, mixc(K.yellow, K.paper, 0.3));
+  sticker(c, 'frag_moran', 230, 300, 360, -0.12, 3.25, 79, { f: 3, tape: [0.3, -0.46, 0.25] });
+  sticker(c, 'cut_celadon', 1690, 840, 300, 0.05, 3.45, 80, { f: 3 });
+  helloSeq(c, t);
+  if (t < 5.6) langLabel(c, HELLO_LBL, t - 3.25, 2);
+}
+// the 안녕 sheet is ripped away right-to-left, revealing the Hello sheet beneath
+function sIntro(c, t) {
+  NOW = t;
+  const T0 = 2.8, T1 = 3.3;
+  if (t < T0) { introAnn(c, t); bandWipe(c, t, 6.0); return; }
+  introHello(c, t);
+  if (t < T1) {
+    const e = lerp(W + 160, -420, E.ioCub(prog(t, T0, T1)));
+    const R = rng(4242), N = 40, edge = [];
+    for (let i = 0; i <= N; i++) edge.push([e + (R() - 0.5) * 70 + Math.sin(i * 0.9) * 26 + (i / N - 0.5) * 160, -60 + (H + 120) * i / N]);
+    const g = c.createLinearGradient(e, 0, e + 120, 0); g.addColorStop(0, 'rgba(20,10,0,0.4)'); g.addColorStop(1, 'rgba(20,10,0,0)');
+    c.fillStyle = g; c.fillRect(e - 40, -60, 200, H + 120);
+    c.save(); c.beginPath(); c.moveTo(-200, -60); edge.forEach(q => c.lineTo(q[0] + 14, q[1])); c.lineTo(-200, H + 60); c.closePath();
+    c.fillStyle = '#F8F2E6'; c.fill(); c.restore();
+    c.save(); c.beginPath(); c.moveTo(-200, -60); edge.forEach(q => c.lineTo(q[0], q[1])); c.lineTo(-200, H + 60); c.closePath(); c.clip();
+    introAnn(c, t); c.restore();
   }
-  latticeWipe(c, t, 2.78, 3.0, 3.06, 3.34);
   bandWipe(c, t, 6.0);
 }
 
@@ -513,7 +620,10 @@ function drawWall(c, t, suck = 0) {
     c.save(); c.translate(x, y); c.rotate(wd.rot * (1 - suck) + suck * 2); c.scale(s, s);
     c.globalAlpha = 1 - E.inExpo(suck) * 0.6;
     const wt = wd.size > 130 ? 900 : 800, mw = metrics(wd.w, F(wt, wd.size)).width, sz = Math.min(wd.size, wd.size * 400 / mw);
-    textC(c, wd.w, F(wt, sz), 0, 0, wd.col); c.restore();
+    const m2 = metrics(wd.w, F(wt, sz)), si = WALL.indexOf(wd);
+    const scrap = [K.hanji, '#F3EBDC', mixc(K.yellow, K.hanji, 0.55), mixc(K.red, K.hanji, 0.7), mixc(K.blue, K.hanji, 0.75)][si % 5];
+    tornPiece(c, 500 + si, 0, 0, m2.width + 70, (m2.asc + m2.desc) + 60, 0, scrap, { boil: 0.6 });
+    textC(c, wd.w, F(wt, sz), 0, 0, [K.ink, K.red, K.blue, K.ink, K.green][si % 5]); c.restore();
   }
 }
 function sWall(c, t) {
@@ -568,6 +678,10 @@ function sBreath(c, t) {
   }
   const zoom = 1 + 0.5 * E.inExpo(prog(t, 21.45, 22.0));
   c.save(); c.translate(960, 560); c.scale(zoom, zoom); c.translate(-960, -560);
+  // torn 일월오봉도 (sun, moon, five peaks) collaged under the eaves
+  sticker(c, 'frag_ilwol_wide', 960, 850, 760, -0.015, 18.25, 301, { f: 2.2, from: [0, 500], spin: 0.04 });
+  sticker(c, 'frag_ilwol_moon', 300, 770, 470, -0.12, 18.55, 302, { f: 2.8, from: [-500, 80], tape: [0.25, -0.46, 0.3] });
+  sticker(c, 'frag_ilwol_sun', 1620, 770, 470, 0.1, 18.7, 303, { f: 2.8, from: [500, 80], tape: [-0.25, -0.46, -0.3] });
   // roof silhouette (rises behind the line)
   const sil = ev(lt, 0.85, 1.5, E.outCub);
   if (sil > 0) {
@@ -612,14 +726,21 @@ function sBreath(c, t) {
   c.restore();
   bandWipe(c, t, 22.0);
 }
-// 단청 stripes wipe (used across the drop)
+// torn sheet printed with 단청 stripes sweeps across (replaces the flat stripe wipe)
 function bandWipe(c, t, at, hw = 0.18) {
-  const p = prog(t, at - hw * 0.9, at + hw * 1.1); if (p <= 0 || p >= 1) return;
-  const n = DAN.length, bw = W / n;
-  for (let i = 0; i < n; i++) {
-    const q = Math.sin(clamp(p * 1.5 - i * 0.06) * Math.PI);
-    c.fillStyle = DAN[i]; c.fillRect(i * bw - 1, H / 2 - H / 2 * q - 2, bw + 2, H * q + 4);
-  }
+  const p = prog(t, at - hw * 1.6, at + hw * 1.8); if (p <= 0 || p >= 1) return;
+  const xL = lerp(-120, 2 * W + 700, E.ioCub(p)), xT = xL - (W + 560);
+  const R = rng(Math.round(at * 100)), N = 48, lead = [], trail = [];
+  for (let i = 0; i <= N; i++) { const y = -60 + (H + 120) * i / N; lead.push([xL + (R() - 0.5) * 50 + Math.sin(i * 0.7) * 18, y]); trail.push([xT + (R() - 0.5) * 50 + Math.cos(i * 0.6) * 18, y]); }
+  c.save();
+  const g = c.createLinearGradient(xL, 0, xL + 80, 0); g.addColorStop(0, 'rgba(20,10,0,0.35)'); g.addColorStop(1, 'rgba(20,10,0,0)');
+  c.fillStyle = g; c.fillRect(xL - 10, -60, 100, H + 120);
+  const path = (dx, rim) => { c.beginPath(); trail.forEach((q, i) => i ? c.lineTo(q[0] - rim, q[1]) : c.moveTo(q[0] - rim, q[1])); for (let i = N; i >= 0; i--) c.lineTo(lead[i][0] + rim + dx, lead[i][1]); c.closePath(); };
+  path(0, 10); c.fillStyle = '#F7F1E4'; c.fill();
+  path(0, 0); c.clip();
+  const n = DAN.length, sh = (H + 120) / n;
+  for (let i = 0; i < n; i++) { c.fillStyle = DAN[i]; c.fillRect(xT - 100, -60 + i * sh, W + 900, sh + 1); }
+  c.restore();
 }
 
 // =====================================================================
@@ -657,33 +778,16 @@ function sWelcome(c, t) { // t = global
   paperBg(c, K.paper);
   const push = lerp(1, 1.06, ev(lt, 0, 8, E.ioCub)) * (1 + 0.04 * Math.exp(-Math.max(0, lt - 6.0) * 6) * (lt > 6.0 ? 1 : 0));
   c.save(); c.translate(960, 500); c.scale(push, push); c.translate(-960, -500);
-  // multilingual "welcome" marquee rows (faint, appear mid-section)
-  const mq = ev(lt, 3.8, 4.6, E.lin);
-  if (mq > 0) {
-    const mf = F(800, 46), uw = metrics(WELCOMES, mf).width;
-    c.save(); c.globalAlpha = 0.13 * mq;
-    for (const [y, dir] of [[150, -1], [960, 1]]) {
-      const off = ((lt * 120 * dir) % uw + uw) % uw;
-      for (let x = -uw + off - uw; x < W + uw; x += uw) textC(c, WELCOMES, mf, x, y, K.ink, { align: 'left' });
-    }
-    c.restore();
-  }
-  // echo outlines on the beat
-  for (const [et, col] of [[4.0, K.red], [5.0, K.blue], [6.0, K.green]]) {
-    const p = prog(lt, et, et + 0.7); if (p <= 0 || p >= 1) continue;
-    const s2 = lerp(1, 1.45, E.outExpo(p));
-    c.save(); c.translate(960, 470); c.scale(s2, s2); c.translate(-960, -470);
-    textC(c, '어서와', F(900, 400), 960, 470, null, { stroke: rgba(col, 0.7 * (1 - p)), lw: 3 / s2 });
-    c.restore();
-  }
-  // 서까래 medallions burst and float
-  for (const d of MEDS) {
-    const p = spring(lt - 0.15 - d.d, 2.4, 0.5);
-    if (p <= 0) continue;
-    const beatPulse = 1 + 0.22 * Math.min(1, KICK(t));
-    const x = lerp(960, d.x, Math.min(1.08, p)) + Math.sin(lt * 0.8 + d.ph) * 12, y = lerp(470, d.y, Math.min(1.08, p)) + Math.cos(lt * 1.0 + d.ph) * 9;
-    medallion(c, x, y, d.s * beatPulse * (lt > 6.0 ? 1 + 0.3 * Math.exp(-(lt - 6.0) * 5) : 1), clamp(p), lt * 0.6 + d.ph);
-  }
+  // collage frame of museum pieces, landing on the beats
+  const kp = 0.03 * Math.min(1, KICK(t));
+  sticker(c, 'frag_chaek', 1650, 200, 430, 0.07, 22.35, 401, { tape: [-0.3, -0.47, -0.35], pulse: kp });
+  sticker(c, 'frag_ssireum', 300, 900, 420, -0.08, 22.5, 402, { tape: [0.3, -0.47, 0.3], pulse: kp });
+  sticker(c, 'frag_tiger', 1690, 905, 380, 0.06, 22.65, 403, { tape: [0, -0.48, 0.05], pulse: kp });
+  sticker(c, 'frag_sipjang', 300, 210, 340, -0.06, 22.8, 404, { tape: [0.32, -0.47, 0.4], pulse: kp });
+  sticker(c, 'cut_bando', 170, 540, 440, -0.05, 23.0, 405, { pulse: kp, from: [-300, 0] });
+  sticker(c, 'cut_moonjar', 1760, 560, 330, 0.04, 23.5, 406, { pulse: kp, from: [300, 0] });
+  sticker(c, 'cut_celadon', 1290, 960, 230, 0.08, 24.0, 407, { pulse: kp });
+  sticker(c, 'cut_crown', 960, 118, 200, 0, 24.5, 408, { pulse: kp * 2, f: 3.4 });
   // 어서와 + light sweep through the letters
   drawEoseowa(c, lt);
   const sw = prog(lt, 2.5, 3.3);
@@ -699,16 +803,16 @@ function sWelcome(c, t) { // t = global
   }
   // 단청 band: unrolls, then a shimmer runs along it
   const bx = 960 - 520, by = 735;
-  dancheongBand(c, bx, by, 1040, 30, prog(lt, 0.6, 1.5));
+  if (lt > 0.5) { const R0 = rng(77); tornPiece(c, 450, 960, by + 15, 1120 * ev(lt, 0.6, 1.4, E.outCub) + 2, 58, -0.006, '#F7F1E4', { amp: 6, boil: 0.4,
+    draw: c2 => { const n = DAN.length, sh = 46 / n; for (let i = 0; i < n; i++) { c2.fillStyle = DAN[i]; c2.fillRect(-600, -23 + i * sh, 1200, sh + 0.5); } } }); void R0; }
   if (lt > 1.5) { const sf = Math.min(1, SNARE(t)); if (sf > 0.02) { c.fillStyle = `rgba(255,255,255,${0.55 * sf})`; c.fillRect(bx, by, 1040, 30); } }
   const sh = prog(lt, 2.6, 3.4);
   if (sh > 0 && sh < 1) { const x = lerp(bx - 80, bx + 1120, E.ioCub(sh)); c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillRect(x, by, 50, 30); }
   // WELCOME TO KOREA
   charsC(c, 'WELCOME TO KOREA', F(600, 34), 960, 830, K.ink, i => ({ dy: (1 - ev(lt, 1.0 + i * 0.025, 1.5 + i * 0.025)) * 50 }), { clip: true, ls: 16 });
   c.restore();
-  // lattice border frame drawing in (accent)
-  const bp = ev(lt, 4.6, 6.0, E.ioCub);
-  if (bp > 0) { lattice(c, 0, 0, W, 60, 60, 2, rgba(K.wood, 0.5), bp); lattice(c, 0, H - 60, W, 60, 60, 2, rgba(K.wood, 0.5), bp); }
+  // source credit (공공누리 제1유형 requires attribution)
+  if (lt > 1.6) textC(c, '이미지 출처: 국립중앙박물관 · 공공누리 제1유형', F(500, 17), W - 40 - metrics('이미지 출처: 국립중앙박물관 · 공공누리 제1유형', F(500, 17), 1).width, H - 34, rgba(K.ink, 0.55 * ev(lt, 1.6, 2.2, E.lin)), { align: 'left', ls: 1 });
   bandWipe(c, t, 22.0);
 }
 
@@ -753,6 +857,7 @@ function post(c, t, frame) {
   const vg = c.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 1.05);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(20,8,0,0.3)');
   c.fillStyle = vg; c.fillRect(0, 0, W, H);
+  if (PAPER) { c.save(); c.globalCompositeOperation = 'multiply'; c.drawImage(PAPER, 0, 0, W, H); c.restore(); }
   if (!grainPat) grainPat = c.createPattern(grain, 'repeat');
   const R = rng(frame * 7 + 3);
   c.save(); c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.09;
@@ -778,12 +883,14 @@ window.renderFrame = function (frame) {
   }
   const o = outImg.data, inv = 1 / n, ca = Math.round(caAmount(t));
   if (ca === 0) {
-    for (let i = 0; i < o.length; i += 4) { o[i] = acc[i] * inv; o[i + 1] = acc[i + 1] * inv; o[i + 2] = acc[i + 2] * inv; o[i + 3] = 255; }
+    for (let i = 0; i < o.length; i += 4) { const r = acc[i] * inv, g = acc[i + 1] * inv, b = acc[i + 2] * inv, l = 0.3 * r + 0.59 * g + 0.11 * b;
+      o[i] = (r + (l - r) * 0.14) * 1.0 + 4; o[i + 1] = (g + (l - g) * 0.14) * 0.985 + 2; o[i + 2] = (b + (l - b) * 0.14) * 0.94; o[i + 3] = 255; }
   } else {
     for (let y = 0; y < H; y++) { const row = y * W; for (let x = 0; x < W; x++) {
       const dx = Math.round(ca * (x - W / 2) / (W / 2));
       const xr = Math.min(W - 1, Math.max(0, x + dx)), xb = Math.min(W - 1, Math.max(0, x - dx)), i = (row + x) * 4;
-      o[i] = acc[(row + xr) * 4] * inv; o[i + 1] = acc[i + 1] * inv; o[i + 2] = acc[(row + xb) * 4 + 2] * inv; o[i + 3] = 255; } }
+      const r = acc[(row + xr) * 4] * inv, g = acc[i + 1] * inv, bb = acc[(row + xb) * 4 + 2] * inv, l = 0.3 * r + 0.59 * g + 0.11 * bb;
+      o[i] = r + (l - r) * 0.14 + 4; o[i + 1] = (g + (l - g) * 0.14) * 0.985 + 2; o[i + 2] = (bb + (l - bb) * 0.14) * 0.94; o[i + 3] = 255; } }
   }
   octx.putImageData(outImg, 0, 0);
   post(octx, t, frame);
@@ -794,6 +901,8 @@ window.ready = (async () => {
   await Promise.all([100, 200, 300, 400, 500, 600, 700, 800, 900].map(w => document.fonts.load(F(w, 100), sample)));
   // warm-up so every fallback face is resolved before frame 0
   ctx.font = F(900, 100); ctx.fillText(sample, 0, -200); ctx.font = F(800, 100); ctx.fillText(sample, 0, -200);
+  await Promise.all(ASSET_KEYS.map(async k => { IMG[k] = await loadImg('assets/' + k + '.webp'); }));
+  PAPER = await loadImg('assets/paper.png');
   return document.fonts.check(F(900, 100), 'Hello');
 })();
 </script>
