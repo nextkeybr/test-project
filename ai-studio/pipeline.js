@@ -14,13 +14,52 @@ module.exports = function createPipeline(ctx) {
 
   // ---------- 지침 카드 ----------
   // 대표님이 고친 지침은 data/rules 에 저장 (업데이트해도 안 지워짐). 처음엔 rules-default 에서 복사.
+  // 업데이트로 새 기본 지침이 생기면 "본 적 없는 것만" 끼워 넣음.
+  // 대표님이 직접 넣은 지침은 그대로, 지운 기본 지침은 다시 살리지 않음.
+  const SEEN_FILE = path.join(RULES, '_seen.json');
+  function loadJsonSafe(f, dflt) { try { return fs.existsSync(f) ? readJson(f) : dflt; } catch { return dflt; } }
   function readRules(scope) {
     const f = path.join(RULES, `${scope}.json`);
+    const defs = loadJsonSafe(path.join(RULES_DEFAULT, `${scope}.json`), []);
+    const seenAll = loadJsonSafe(SEEN_FILE, {});
+    let seen = Array.isArray(seenAll[scope]) ? seenAll[scope] : null;
+    let list;
+    let changed = false;
     if (!fs.existsSync(f)) {
-      const d = path.join(RULES_DEFAULT, `${scope}.json`);
-      if (fs.existsSync(d)) fs.copyFileSync(d, f); else return [];
+      if (!defs.length) return [];
+      list = defs.map((r) => ({ ...r }));
+      seen = defs.map((r) => r.id).concat(retiredKeys(scope));
+      changed = true;
+    } else {
+      list = loadJsonSafe(f, []);
+      if (!Array.isArray(list)) list = [];
+      // 예전 버전 설치본: 'v2-' 로 시작하지 않는 기본 지침은 이미 본 것으로 침
+      if (!seen) seen = defs.map((r) => r.id).filter((id) => !id.startsWith('v2-'));
+      const have = new Set(list.map((r) => r.id));
+      for (const d of defs) {
+        if (seen.includes(d.id)) continue;
+        if (!have.has(d.id)) { list.push({ ...d }); changed = true; }
+        seen.push(d.id);
+      }
+      // 더 이상 권장하지 않는 기본 지침: 대표님이 손대지 않은 그대로일 때만 '끄기' (지우지 않음)
+      const retired = loadJsonSafe(path.join(RULES_DEFAULT, '_retired.json'), {})[scope] || [];
+      for (const r of retired) {
+        const key = `retired:${r.id}`;
+        if (seen.includes(key)) continue;
+        const mine = list.find((x) => x.id === r.id);
+        if (mine && mine.text === r.text && mine.on !== false) { mine.on = false; changed = true; }
+        seen.push(key);
+      }
     }
-    try { return readJson(f); } catch { return []; }
+    if (changed || !Array.isArray(seenAll[scope]) || seenAll[scope].length !== seen.length) {
+      if (changed) fs.writeFileSync(f, JSON.stringify(list, null, 1));
+      seenAll[scope] = seen;
+      fs.writeFileSync(SEEN_FILE, JSON.stringify(seenAll, null, 1));
+    }
+    return list;
+  }
+  function retiredKeys(scope) {
+    return (loadJsonSafe(path.join(RULES_DEFAULT, '_retired.json'), {})[scope] || []).map((r) => `retired:${r.id}`);
   }
   function writeRules(scope, list) {
     const clean = (Array.isArray(list) ? list : []).slice(0, 200).map((r, i) => ({
