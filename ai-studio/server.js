@@ -46,21 +46,32 @@ const PORTABLE_BASH = path.join(RUNTIME, 'git', 'bin', 'bash.exe');
 if (IS_WIN && !process.env.CLAUDE_CODE_GIT_BASH_PATH && fs.existsSync(PORTABLE_BASH)) process.env.CLAUDE_CODE_GIT_BASH_PATH = PORTABLE_BASH;
 
 // ---------- 오류를 쉬운 말로 바꾸기 ----------
-function explainError(text) {
+function explainError(text, engine) {
   const t = String(text || '');
   const rules = [
+    [/timed? ?out|시간 초과/i, '작업이 너무 오래 걸려 멈췄어요', '일을 더 작게 나눠서 다시 시켜 보세요.', null],
     [/'?winget'? is not recognized|winget.*(not found|찾을 수 없)/i, '이 PC에는 winget(앱 설치 도구)이 없어요', 'Microsoft Store에서 "앱 설치 관리자(App Installer)"를 업데이트한 뒤 다시 눌러 주세요. ffmpeg은 선택 사항이라 없어도 사무실은 쓸 수 있어요.', null],
     [/ENOENT|is not recognized|not recognized as|command not found|찾을 수 없습니다|No such file or directory.*(claude|codex)/i, '프로그램이 설치되어 있지 않아요', '🩺 시작 준비 창에서 [설치하기]를 눌러 주세요.', 'setup'],
     [/not logged in|log ?in required|please (log|sign) ?in|unauthori[sz]ed|\b401\b|invalid.*(token|credential)|auth(entication)? (failed|error)|expired.*token|token.*expired|run .*login/i, 'AI 로그인이 풀렸어요', '🩺 시작 준비 창에서 [로그인하기]를 눌러 다시 로그인해 주세요.', 'setup'],
-    [/rate.?limit|usage limit|quota|\b429\b|too many requests|limit reached|exceeded your|weekly limit|5-hour limit/i, 'AI 사용량 한도에 걸렸어요', '잠시 뒤에 다시 시키거나, ⚙️ 직원 관리에서 이 직원의 AI를 다른 것으로 바꿔 주세요.', 'manager'],
+    [/usage limit|hit your (usage )?limit|limit (has been )?reached|weekly limit|5-hour limit|insufficient_quota|quota exceeded|exceeded your (current )?quota/i, 'AI 사용량 한도에 걸렸어요', '잠시 뒤에 다시 시키거나, ⚙️ 직원 관리에서 이 직원의 AI를 다른 것으로 바꿔 주세요.', 'manager'],
+    [/\b429\b|too many requests|rate.?limit|overloaded|\b529\b|server (is )?busy/i, '요청이 잠시 거절됐어요 (사용량 한도는 아니에요)', 'AI 서버나 자료를 받던 사이트가 바쁠 때 생기는 일시적인 오류예요. 1~2분 뒤 다시 시켜 주세요.', null],
     [/ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|getaddrinfo|network error|fetch failed|socket hang up|offline/i, '인터넷 연결에 문제가 있어요', '와이파이·인터넷 연결을 확인하고 다시 시켜 주세요.', null],
     [/git bash|requires git|git for windows|git-bash/i, 'Git 프로그램이 필요해요 (윈도우)', '🩺 시작 준비 창에서 [Git 설치하기]를 눌러 주세요.', 'setup'],
     [/EACCES|EPERM|permission denied|access is denied|권한/i, '권한 문제로 막혔어요', '사무실을 껐다가 다시 켜 보세요. 계속되면 AI-Studio 폴더를 다른 프로그램이 쓰고 있지 않은지 확인해 주세요.', null],
     [/ENOSPC|no space left|disk full/i, '저장 공간이 부족해요', '필요 없는 파일을 지워 저장 공간을 확보해 주세요.', null],
     [/unexpected argument|unknown option|unrecognized option|invalid value for/i, 'AI 프로그램 버전이 맞지 않아요', '🩺 시작 준비 창에서 그 AI를 [업데이트]해 주세요. 그래도 안 되면 사무실 업데이트를 확인해 주세요.', 'setup'],
-    [/timed? ?out|시간 초과/i, '작업이 너무 오래 걸려 멈췄어요', '일을 더 작게 나눠서 다시 시켜 보세요.', null],
   ];
-  for (const [re, title, fix, action] of rules) if (re.test(t)) return { title, fix, action };
+  for (const [re, title, fix, action] of rules) {
+    if (!re.test(t)) continue;
+    // '한도'라고 나와도, 마지막으로 확인한 남은 사용량이 넉넉하면 한도라고 단정하지 않음
+    if (action === 'manager' && engine && typeof usage !== 'undefined') {
+      const u = usage[engine] || {};
+      const used = Math.max(u.five?.used ?? -1, u.week?.used ?? -1);
+      if (used >= 0 && used < 90 && Date.now() - (u.at || 0) < 6 * 3600 * 1000)
+        return { title: `AI가 한도라고 답했지만, 마지막 확인 때 사용량은 ${used}%였어요`, fix: '일시적인 오류일 가능성이 커요. 1~2분 뒤 다시 시켜 보세요. 계속되면 상단 사용량 표시를 눌러 새로 확인해 주세요.', action: null };
+    }
+    return { title, fix, action };
+  }
   return null;
 }
 
@@ -578,7 +589,7 @@ function finishTask(a, task, outBefore, ok, text) {
   } catch {}
 
   log(id, ok ? `✅ 업무 완료 (${Math.round((Date.now() - task.startedAt) / 1000)}초)` : '⚠️ 업무 실패/중지');
-  addChat({ from: id, text: shown.slice(0, 6000), files, ok, jobId: job.id, help: ok ? null : explainError(text + '\n' + a.log.slice(-30).join('\n')) });
+  addChat({ from: id, text: shown.slice(0, 6000), files, ok, jobId: job.id, help: ok ? null : explainError(text.slice(-3000) + '\n' + a.log.slice(-30).filter((l) => !/^(💬|🔧)/.test(l)).join('\n'), task.engine || a.cfg.engine) });
   job.results.push({ agentId: id, text: shown, files, ok, kind: task.kind });
   if (task.kind === 'delegated') job.needsReview = true;
   for (const d of delegations) {
