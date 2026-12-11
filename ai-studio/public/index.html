@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 제작소</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" id="favicon" href="app-icons/robot.png">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <section class="card console">
+      <header class="console-h">
+        <span id="cAvatar" class="mini"></span>
+        <b id="cName">직원을 선택하세요</b>
+        <span id="cNickEdit" class="nick-edit hidden"><span id="cJob"></span><input id="cNickInput" maxlength="12" placeholder="이름"><button type="button" class="btn sm dark" id="cNickSave">저장</button><button type="button" class="btn sm" id="cNickCancel">취소</button></span>
+        <button type="button" class="btn sm" id="cNickBtn" title="이 직원의 이름 바꾸기">✏️</button>
+        <span id="cStatus" class="pill"></span>
+        <span id="cEngine" class="eng"></span>
+        <span class="grow"></span>
+        <span class="live"><i></i>LIVE</span>
+        <button class="btn sm" id="cRules" title="이 직원의 지침 카드">📋 지침</button>
+        <button class="btn sm" id="cImg" title="캐릭터 이미지 바꾸기 (이미지를 캐릭터에 끌어다 놓아도 됩니다)">🖼</button>
+        <button class="btn sm" id="cStop" title="지금 하던 일 멈추기">⏹ 중지</button>
+        <button class="btn sm" id="cToggle">퇴근</button>
+      </header>
+      <pre id="cLog" class="term"></pre>
+      <div id="cAtt" class="att-chips hidden"></div>
+      <form id="cForm" class="console-form">
+        <button type="button" class="btn clip" data-for="c" title="자료 첨부">📎</button>
+        <input id="cInput" autocomplete="off" placeholder="이 직원에게 직접 지시 (파일은 끌어다 놓기)">
+        <button class="btn dark">보내기</button>
+      </form>
+    </section>
+    <section class="card chat">
+      <header class="card-h tabs">
+        <button class="tab on" data-tab="chat">전체 채팅</button>
+        <button class="tab" data-tab="files">결과물 <span id="fileCount" class="count">0</span></button>
+      </header>
+      <div id="chatList" class="chat-list"></div>
+      <div id="fileList" class="file-list hidden"></div>
+      <div id="chatAtt" class="att-chips hidden"></div>
+      <form id="chatForm" class="chat-form">
+        <button type="button" class="btn clip" data-for="chat" title="자료 첨부">📎</button>
+        <input id="chatInput" autocomplete="off" placeholder="PD에게 지시 (파일은 끌어다 놓기)">
+        <button class="btn dark">보내기</button>
+      </form>
+    </section>
+  </aside>
+
+  <main class="main">
+    <div class="scene-wrap">
+      <div id="scene" class="scene">
+        <div id="bg" class="bg"></div>
+        <div id="furniture" class="bg furniture"></div>
+        <div id="layer" class="layer"></div>
+        <div id="mockBadge" class="mock-badge hidden">연습 모드</div>
+        <div id="usageBar" class="usage-bar"></div>
+        <div class="scene-btns"><button type="button" class="btn sm" id="boardBtn">🎬 제작 보드<i id="boardDot" class="dot-alert hidden"></i></button><button type="button" class="btn sm" id="bgBtn" title="사무실 배경 바꾸기">🎨 배경</button></div>
+      </div>
+      <div id="board" class="board hidden">
+        <div class="bd-top">
+          <select id="bdProject"></select>
+          <button type="button" class="btn sm dark" id="bdNew">+ 새 영상</button>
+          <span class="grow"></span>
+          <button type="button" class="btn sm" id="bdOffice">🏢 사무실 보기</button>
+        </div>
+        <div id="bdStages" class="bd-stages"></div>
+        <div id="bdBanner" class="bd-banner"></div>
+        <div class="bd-tabs" id="bdTabs">
+          <button class="tab on" data-bt="scenes">장면표</button><button class="tab" data-bt="script">대본</button><button class="tab" data-bt="brief">브리프</button><button class="tab" data-bt="research">리서치</button><button class="tab" data-bt="rules">이번 영상 지침</button><button class="tab" data-bt="log">진행 기록</button>
+        </div>
+        <div id="bdBody" class="bd-body"></div>
+      </div>
+      <div id="preview" class="preview hidden">
+        <div class="pv-bar">
+          <b id="pvName"></b>
+          <span class="grow"></span>
+          <button type="button" class="btn sm" id="pvBg">🏠 사무실 배경으로 쓰기</button>
+          <a class="btn sm" id="pvDown" download>⬇ 내려받기</a>
+          <button type="button" class="btn sm dark pv-x" id="pvClose" title="닫기">✕</button>
+        </div>
+        <div id="pvBody" class="pv-body"></div>
+      </div>
+    </div>
+
+    <section class="card staff">
+      <header class="card-h">
+        <b>직원</b><span class="muted" id="attend">출근 0 / 0</span>
+        <span class="grow"></span>
+        <button class="btn sm upd hidden" id="updBtn"></button>
+        <button class="btn sm" id="setupBtn" title="설치·로그인 상태 점검">🩺 시작 준비</button>
+        <button class="btn sm" id="mgBtn">⚙️ 직원 관리</button>
+        <button class="btn sm" id="allOn">전체 출근</button>
+        <button class="btn sm" id="allOff">전체 퇴근</button>
+      </header>
+      <ul id="staffList" class="staff-list"></ul>
+    </section>
+  </main>
+</div>
+<input type="file" id="upPick" multiple hidden accept="image/*,video/*,audio/*,.md,.txt,.pdf,.csv,.json,.srt,.vtt,.html,.docx,.xlsx,.pptx,.hwp,.heic,.mkv">
+<input type="file" id="imgPick" accept="image/png,image/webp,image/gif,image/jpeg" hidden>
+<div id="toast" class="toast"></div>
+<div id="picker" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-h"><b>이어서 할 자료 고르기</b><span class="grow"></span><button type="button" class="btn sm" id="pkClose">닫기</button></div>
+    <p id="pkNote" class="muted small pk-note">지난 작업 결과물을 골라 주세요. 여러 개를 고를 수 있어요.</p>
+    <div id="pkList" class="pk-list"></div>
+    <div class="modal-f">
+      <button type="button" class="btn" id="pkUpload">💻 내 컴퓨터에서 올리기</button>
+      <button type="button" class="btn" id="pkSkip">고르지 않고 보내기</button>
+      <span class="grow"></span>
+      <button type="button" class="btn dark" id="pkOk">선택 완료</button>
+    </div>
+  </div>
+</div>
+<div id="mgr" class="modal hidden">
+  <div class="modal-box mg-box">
+    <div class="modal-h"><b>직원 관리</b><span class="muted small" id="mgCount"></span><span class="grow"></span><button type="button" class="btn sm" id="mgClose">닫기</button></div>
+    <p class="muted small pk-note">AI를 고르면 바로 적용돼요. 다음에 받는 업무부터 그 AI로 일합니다.</p>
+    <div class="mg-all"><button type="button" class="btn sm" id="mgCommonRules">📋 모든 직원 공통 지침</button></div>
+    <div class="mg-all"><span>모든 직원을</span><select id="mgAllEngine"></select><button type="button" class="btn sm dark" id="mgAllBtn">한 번에 바꾸기</button></div>
+    <div id="mgList" class="mg-list"></div>
+    <form id="mgForm" class="mg-form">
+      <b>+ 새 직원 뽑기</b>
+      <div class="mg-grid">
+        <label>직군<input name="name" maxlength="10" placeholder="예: 편집자" required></label>
+        <label>이름<input name="nickname" maxlength="12" placeholder="예: 모몽가" required></label>
+        <label class="wide">하는 일 (한 줄)<input name="role" maxlength="80" placeholder="예: 쇼츠 대본을 컷 단위 편집 지시서로 정리" required></label>
+        <label>AI<select name="engine" id="mgEngine"></select></label>
+        <label>기본 캐릭터<select name="type" id="mgType"></select></label>
+        <label class="wide">자세한 업무 설명 (선택)<textarea name="details" rows="3" maxlength="3000" placeholder="원하는 결과물 형식, 말투, 지켜야 할 규칙 등을 적어 주세요. 비워 두면 기본 규칙으로 일해요."></textarea></label>
+      </div>
+      <div class="mg-f"><span class="muted small">캐릭터 이미지는 뽑은 뒤 캐릭터에 끌어다 놓아 바꿀 수 있어요.</span><span class="grow"></span><button class="btn dark">뽑기</button></div>
+    </form>
+  </div>
+</div>
+<div id="setup" class="modal hidden">
+  <div class="modal-box su-box">
+    <div class="modal-h"><b>🩺 시작 준비</b><span class="grow"></span><button type="button" class="btn sm" id="suRefresh">다시 확인</button><button type="button" class="btn sm" id="suClose">닫기</button></div>
+    <p class="muted small pk-note">AI 직원이 일하려면 아래 항목이 준비돼야 해요. 버튼만 누르면 됩니다. 터미널은 쓰지 않아도 돼요.</p>
+    <div id="suList" class="su-list"><div class="empty">확인하는 중...</div></div>
+    <div id="suLogin" class="su-login hidden">
+      <div class="su-login-h"><b id="suLoginTitle">진행 중</b><span class="grow"></span><button type="button" class="btn sm" id="suCancel">취소</button></div>
+      <div id="suUrls" class="su-urls"></div>
+      <pre id="suLog" class="term su-log"></pre>
+      <form id="suInputForm" class="su-input"><input id="suInput" autocomplete="off" placeholder="화면에서 코드를 붙여넣으라고 하면 여기에 붙여넣고 Enter"><button class="btn sm dark">보내기</button></form>
+    </div>
+    <div class="su-icons"><b>바탕화면 아이콘</b><span class="muted small">누르면 바로 바뀌어요</span><div id="iconPick" class="icon-pick"></div></div>
+    <div class="modal-f"><span id="suSummary" class="small"></span><span class="grow"></span><button type="button" class="btn dark" id="suDone">사무실 시작하기</button></div>
+  </div>
+</div>
+<div id="newProj" class="modal hidden">
+  <div class="modal-box np-box">
+    <div class="modal-h"><b>🎬 새 영상 만들기</b><span class="grow"></span><button type="button" class="btn sm" id="npClose">닫기</button></div>
+    <form id="npForm" class="np-form">
+      <label>영상 제목<input name="title" maxlength="60" required placeholder="예: 고양이는 왜 상자를 좋아할까"></label>
+      <label>무엇을 만들까요? (주제, 분량, 꼭 넣을 내용)<textarea name="topic" rows="4" placeholder="예: 10분 롱폼. 과학적 근거 중심으로, 마지막엔 집사 팁 3가지."></textarea></label>
+      <div class="np-tool"><span>AI 영상 도구</span>
+        <label><input type="radio" name="videoTool" value="magnific" checked> 매그니픽</label>
+        <label><input type="radio" name="videoTool" value="higgsfield"> 힉스필드</label>
+        <label><input type="radio" name="videoTool" value="flow"> Flow</label>
+      </div>
+      <div class="np-guides"><span>제작 가이드 문서</span><button type="button" class="btn sm" id="npAddGuide">📎 파일 고르기</button><div id="npGuideList" class="att-chips"></div></div>
+      <label>이번 영상 지침 (한 줄에 하나)<textarea name="rules" rows="3" placeholder="예: 반말 톤&#10;실사 스타일 고양이"></textarea></label>
+      <div class="mg-f"><span class="muted small">시작하면 브리프 → 리서치 → 대본 → 장면표 → 검수까지 자동으로 진행하고, 승인이 필요할 때 부를게요.</span><span class="grow"></span><button class="btn dark">제작 시작</button></div>
+    </form>
+  </div>
+</div>
+<div id="rulesModal" class="modal hidden">
+  <div class="modal-box rl-box">
+    <div class="modal-h"><b id="rlTitle">지침</b><span class="grow"></span><button type="button" class="btn sm" id="rlClose">닫기</button></div>
+    <p class="muted small pk-note">카드마다 켜기/끄기, 고치기, 순서 바꾸기, 지우기가 돼요. 다음 업무부터 바로 적용돼요.</p>
+    <div id="rlList" class="rl-list"></div>
+    <form id="rlAdd" class="rl-add"><input id="rlInput" maxlength="600" placeholder="새 지침 한 줄 (예: 자막은 노란색 굵은 글씨)"><button class="btn sm dark">추가</button></form>
+  </div>
+</div>
+<input type="file" id="guidePick" multiple hidden>
+<script src="characters.js"></script>
+<script src="office.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -74,7 +74,7 @@ button, input { font: inherit; }
 .chat-form input:focus, .console-form input:focus { border-color: var(--pink); }
 
 /* 사무실 장면 (3:2) */
-.scene-wrap { position: relative; min-height: 0; background: #fbf4f6; border-radius: 18px; border: 1px solid var(--line); overflow: hidden; }
+.scene-wrap { position: relative; isolation: isolate; min-height: 0; background: #fbf4f6; border-radius: 18px; border: 1px solid var(--line); overflow: hidden; }
 .scene { position: relative; aspect-ratio: 3 / 2; width: 100%; container-type: inline-size; isolation: isolate; }
 .bg, .bg svg, .bg img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
 .furniture { pointer-events: none; }

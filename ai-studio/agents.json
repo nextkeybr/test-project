@@ -1,0 +1,315 @@
+{
+  "settings": {
+    "port": 3941,
+    "leadAgent": "pd",
+    "maxParallel": 3,
+    "taskTimeoutMinutes": 45,
+    "maxRounds": 3,
+    "fallback": {
+      "codex": "claude"
+    }
+  },
+  "engines": {
+    "claude": {
+      "label": "Claude Code",
+      "cmd": "claude",
+      "args": [
+        "-p",
+        "{PROMPT}",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--permission-mode",
+        "dontAsk",
+        "--allowedTools",
+        "Read,Write,Edit,MultiEdit,Glob,Grep,WebSearch,WebFetch,TodoWrite,Bash(ls:*),Bash(mkdir:*),Bash(cat:*),Bash(node:*),Bash(python3:*),Bash(npm:*),Bash(npx:*)"
+      ],
+      "parser": "claude-stream",
+      "roleFile": "CLAUDE.md"
+    },
+    "codex": {
+      "label": "Codex CLI",
+      "cmd": "codex",
+      "args": [
+        "--search",
+        "exec",
+        "--sandbox",
+        "workspace-write",
+        "--skip-git-repo-check",
+        "--output-last-message",
+        "{RESULT_FILE}",
+        "{PROMPT}"
+      ],
+      "parser": "text",
+      "resultFromFile": true,
+      "roleFile": "AGENTS.md"
+    },
+    "gemini": {
+      "label": "Gemini CLI",
+      "cmd": "gemini",
+      "args": [
+        "-p",
+        "{PROMPT}",
+        "--approval-mode",
+        "auto_edit"
+      ],
+      "parser": "text",
+      "roleFile": "GEMINI.md"
+    }
+  },
+  "agents": [
+    {
+      "id": "pd",
+      "name": "PD",
+      "nickname": "별",
+      "engine": "codex",
+      "role": "브리프 정리, 진행 관리, 보고",
+      "prop": "🎬",
+      "character": {
+        "type": "bear",
+        "color": "#f3dcc0",
+        "accent": "#ff9fb2"
+      },
+      "desk": {
+        "x": 50,
+        "y": 50
+      },
+      "rest": {
+        "x": 10,
+        "y": 50
+      },
+      "allowTools": [],
+      "extraArgs": []
+    },
+    {
+      "id": "researcher",
+      "name": "막내작가",
+      "nickname": "콩",
+      "engine": "codex",
+      "role": "자료 조사, 캡처·다운로드, 출처 정리",
+      "prop": "🔍",
+      "character": {
+        "type": "dog",
+        "color": "#fff7ec",
+        "accent": "#ffb08a"
+      },
+      "desk": {
+        "x": 50,
+        "y": 50
+      },
+      "rest": {
+        "x": 10,
+        "y": 50
+      },
+      "allowTools": [],
+      "extraArgs": []
+    },
+    {
+      "id": "writer",
+      "name": "메인작가",
+      "nickname": "글",
+      "engine": "claude",
+      "role": "대본 작성·다듬기, 장면 유형(AI 영상/모션그래픽) 지정",
+      "prop": "✍️",
+      "character": {
+        "type": "cat",
+        "color": "#ffffff",
+        "accent": "#ffb3c7"
+      },
+      "desk": {
+        "x": 50,
+        "y": 50
+      },
+      "rest": {
+        "x": 10,
+        "y": 50
+      },
+      "allowTools": [],
+      "extraArgs": []
+    },
+    {
+      "id": "director",
+      "name": "연출가",
+      "nickname": "컷",
+      "engine": "codex",
+      "role": "장면표: 장면 길이, 화면 구성, 이미지·영상 프롬프트",
+      "prop": "🎥",
+      "character": {
+        "type": "bunny",
+        "color": "#ffffff",
+        "accent": "#ffb3c7"
+      },
+      "desk": {
+        "x": 50,
+        "y": 50
+      },
+      "rest": {
+        "x": 10,
+        "y": 50
+      },
+      "allowTools": [],
+      "extraArgs": []
+    },
+    {
+      "id": "art",
+      "name": "아트",
+      "nickname": "붓",
+      "engine": "codex",
+      "role": "AI 영상 장면용 이미지 생성 (GPT 이미지만)",
+      "prop": "🎨",
+      "character": {
+        "type": "hamster",
+        "color": "#fffaf3",
+        "accent": "#e8b27a"
+      },
+      "desk": {
+        "x": 50,
+        "y": 50
+      },
+      "rest": {
+        "x": 10,
+        "y": 50
+      },
+      "allowTools": [],
+      "extraArgs": []
+    },
+    {
+      "id": "motion",
+      "name": "모션그래픽",
+      "nickname": "팡",
+      "engine": "codex",
+      "role": "자료·자막·모션그래픽 장면 제작",
+      "prop": "✨",
+      "character": {
+        "type": "chick",
+        "color": "#fff1a8",
+        "accent": "#ffb3a0"
+      },
+      "desk": {
+        "x": 50,
+        "y": 50
+      },
+      "rest": {
+        "x": 10,
+        "y": 50
+      },
+      "allowTools": [],
+      "extraArgs": []
+    },
+    {
+      "id": "aivideo",
+      "name": "AI영상",
+      "nickname": "롤",
+      "engine": "codex",
+      "role": "지정된 프롬프트와 참조 이미지로 영상 생성·다운로드",
+      "prop": "📹",
+      "character": {
+        "type": "bear",
+        "color": "#e8f4ff",
+        "accent": "#9fd0ff"
+      },
+      "desk": {
+        "x": 50,
+        "y": 50
+      },
+      "rest": {
+        "x": 10,
+        "y": 50
+      },
+      "allowTools": [],
+      "extraArgs": []
+    },
+    {
+      "id": "sound",
+      "name": "사운드",
+      "nickname": "음",
+      "engine": "codex",
+      "role": "TTS 나레이션 생성 (매그니픽)",
+      "prop": "🎙️",
+      "character": {
+        "type": "bunny",
+        "color": "#f0ffe9",
+        "accent": "#9fe0a8"
+      },
+      "desk": {
+        "x": 50,
+        "y": 50
+      },
+      "rest": {
+        "x": 10,
+        "y": 50
+      },
+      "allowTools": [],
+      "extraArgs": []
+    },
+    {
+      "id": "qa",
+      "name": "1차검수",
+      "nickname": "꼼",
+      "engine": "codex",
+      "role": "장면별 통과·불통과 판정과 이유",
+      "prop": "🔎",
+      "character": {
+        "type": "cat",
+        "color": "#f3dcc0",
+        "accent": "#ffb08a"
+      },
+      "desk": {
+        "x": 50,
+        "y": 50
+      },
+      "rest": {
+        "x": 10,
+        "y": 50
+      },
+      "allowTools": [],
+      "extraArgs": []
+    },
+    {
+      "id": "supervisor",
+      "name": "감독",
+      "nickname": "눈",
+      "engine": "claude",
+      "role": "2차 검수: 장면별 + 전체 흐름·톤·사실 확인",
+      "prop": "🎞️",
+      "character": {
+        "type": "dog",
+        "color": "#ffffff",
+        "accent": "#ffb3c7"
+      },
+      "desk": {
+        "x": 50,
+        "y": 50
+      },
+      "rest": {
+        "x": 10,
+        "y": 50
+      },
+      "allowTools": [],
+      "extraArgs": []
+    },
+    {
+      "id": "editor",
+      "name": "편집자",
+      "nickname": "결",
+      "engine": "codex",
+      "role": "프리미어 타임라인과 가편집본 제작",
+      "prop": "✂️",
+      "character": {
+        "type": "hamster",
+        "color": "#fff1a8",
+        "accent": "#ffb3a0"
+      },
+      "desk": {
+        "x": 50,
+        "y": 50
+      },
+      "rest": {
+        "x": 10,
+        "y": 50
+      },
+      "allowTools": [],
+      "extraArgs": []
+    }
+  ]
+}
