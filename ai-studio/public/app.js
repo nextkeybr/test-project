@@ -837,7 +837,7 @@ $('#suInputForm').addEventListener('submit', (e) => {
 });
 
 // ---------- AI 남은 사용량 ----------
-const ENGINE_NAME = { claude: 'Claude', codex: 'GPT' };
+const ENGINE_NAME = { claude: 'Claude', codex: 'GPT', muse: 'Muse' };
 function ago(t) {
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return '방금';
@@ -855,7 +855,7 @@ function untilText(t) {
 const level = (left) => (left >= 50 ? 'u-ok' : left >= 20 ? 'u-mid' : 'u-low');
 function usedEngines() {
   const set = new Set(S.order.map((id) => S.agents[id].engine));
-  return ['claude', 'codex'].filter((e) => set.has(e) || S.usage?.[e]);
+  return ['claude', 'codex', 'muse'].filter((e) => set.has(e) || S.usage?.[e]);
 }
 function renderUsage() {
   const bar = $('#usageBar');

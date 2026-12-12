@@ -468,6 +468,16 @@ function startTask(a, task) {
         isError = !!o.is_error;
         for (const d of o.permission_denials || []) log(id, `🚫 허용되지 않은 작업이라 건너뜀: ${d.tool_name} ${JSON.stringify(d.tool_input || {}).slice(0, 100)}`);
       }
+    } else if (parser === 'muse-json') {
+      // Muse Code: 한 줄에 하나씩 { payload_type, payload } 이벤트
+      let o;
+      try { o = JSON.parse(line); } catch { return log(id, line); }
+      const type = o.payload_type || o.type || '';
+      const p = o.payload || o;
+      if (type === 'run.terminal.completed') { finalText = p.text ?? finalText; if (p.terminal && p.terminal !== 'completed' && p.terminal !== 'success') isError = true; }
+      else if (type === 'run.usage') setUsage('muse', museUsageFrom(p));
+      else if (type.startsWith('tool.')) log(id, `🔧 ${p.tool_name || p.name || type} ${String(p.summary || p.path || p.command || '').slice(0, 100)}`);
+      else if (typeof p.text === 'string' && p.text.trim()) { assistantText += p.text + '\n'; p.text.split('\n').forEach((l) => log(id, '💬 ' + l)); }
     } else {
       log(id, line);
     }
@@ -514,7 +524,7 @@ function startTask(a, task) {
     if (task.timedOut) return finishTask(a, task, outBefore, false, `시간 초과(${SET.taskTimeoutMinutes}분)로 중지했습니다.`);
     let text = finalText;
     if (text == null && resultFromFile && fs.existsSync(resultFile)) text = fs.readFileSync(resultFile, 'utf8');
-    if (text == null) text = parser === 'claude-stream' ? assistantText : stdout;
+    if (text == null) text = parser === 'claude-stream' || parser === 'muse-json' ? assistantText : stdout;
     text = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trim();
     const ok = code === 0 && !isError;
     if (!ok) {
@@ -874,7 +884,7 @@ async function handle(req, res) {
   if (p === '/api/usage/check' && req.method === 'POST') {
     const body = await readBody(req);
     const engine = String(body.engine || '');
-    if (!['claude', 'codex'].includes(engine)) return json(res, { error: '알 수 없는 AI예요' }, 400);
+    if (!['claude', 'codex', 'muse'].includes(engine)) return json(res, { error: '알 수 없는 AI예요' }, 400);
     if (MOCK) { setUsage(engine, { five: { used: Math.round(Math.random() * 60), resetsAt: Date.now() + 3 * 3600e3 }, week: { used: Math.round(Math.random() * 40), resetsAt: Date.now() + 4 * 86400e3 } }); return json(res, { ok: true }); }
     const ok = await probeUsage(engine);
     return json(res, ok ? { ok: true } : { error: '사용량 정보를 받지 못했어요. 로그인 상태를 확인해 주세요' });
@@ -1075,7 +1085,7 @@ async function loggedIn(key) {
 }
 async function setupStatus() {
   const used = new Set(order.map((id) => agents[id].cfg.engine));
-  const keys = Object.keys(CFG.engines).filter((k) => k !== 'gemini' || used.has('gemini'));
+  const keys = Object.keys(CFG.engines).filter((k) => (k !== 'gemini' && k !== 'muse') || used.has(k));
   const engines = [];
   for (const key of keys) {
     const installed = MOCK ? true : await checkEngine(key);
@@ -1091,6 +1101,7 @@ function setupCommand(kind, what) {
   if (kind === 'login') {
     if (what === 'claude') return ['claude', ['auth', 'login', '--claudeai']];
     if (what === 'codex') return ['codex', ['login']];
+    if (what === 'muse') return ['muse', ['login']];
   }
   if (kind === 'install') {
     if (what === 'claude') return IS_WIN
@@ -1110,7 +1121,7 @@ function runSetupTask(kind, what) {
     const c = setupCommand(kind, what);
     if (!c) return resolve({ error: '알 수 없는 항목이에요' });
     setupBusy = `${kind}:${what}`;
-    const label = { claude: 'Claude Code', codex: 'Codex (GPT)', ffmpeg: 'ffmpeg', git: 'Git' }[what] || what;
+    const label = { claude: 'Claude Code', codex: 'Codex (GPT)', muse: 'Muse Code', ffmpeg: 'ffmpeg', git: 'Git' }[what] || what;
     const say = (line) => emit('setup-log', { line: String(line).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '') });
     say(`▶ ${label} ${kind === 'login' ? '로그인' : '설치'} 시작`);
     let out = '';
@@ -1162,6 +1173,12 @@ function setUsage(engine, win) {
   usage[engine] = { five: win.five || prev.five || null, week: win.week || prev.week || null, at: Date.now() };
   fs.writeFile(USAGE_FILE, JSON.stringify(usage, null, 1), () => {});
   emit('usage', usage);
+}
+// Muse: run.usage 이벤트의 allowance.window(5시간) / allowance.weekly
+function museUsageFrom(p) {
+  const al = p.allowance || {};
+  const pick = (x) => (x && typeof x.used_percent === 'number' ? { used: Math.round(x.used_percent * 10) / 10, resetsAt: x.resets_at_ms || null } : null);
+  return { five: pick(al.window), week: pick(al.weekly) };
 }
 // Claude: utilization 은 0~1 비율
 function claudeUsageFrom(o) {
@@ -1244,6 +1261,11 @@ async function probeUsage(engine) {
     await runQuiet('codex', IS_WIN ? ['-c', `windows.sandbox=${SET.codexWindowsSandbox ?? 'unelevated'}`, ...args] : args, 120000);
     readCodexUsage(start);
     return !!usage.codex && usage.codex.at >= start;
+  }
+  if (engine === 'muse') {
+    const r = await runQuiet('muse', ['exec', '--json', '--approval-mode', 'never', '--contributor-mode', 'off', 'Reply with only: ok'], 120000);
+    for (const l of r.out.split('\n')) { try { const o = JSON.parse(l); if ((o.payload_type || o.type) === 'run.usage') setUsage('muse', museUsageFrom(o.payload || o)); } catch {} }
+    return !!usage.muse && usage.muse.at >= start;
   }
   return false;
 }

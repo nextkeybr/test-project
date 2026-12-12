@@ -6,7 +6,8 @@
     "taskTimeoutMinutes": 45,
     "maxRounds": 3,
     "fallback": {
-      "codex": "claude"
+      "codex": "claude",
+      "muse": "codex"
     }
   },
   "engines": {
@@ -55,6 +56,24 @@
       ],
       "parser": "text",
       "roleFile": "GEMINI.md"
+    },
+    "muse": {
+      "label": "Muse Code (Meta)",
+      "cmd": "muse",
+      "args": [
+        "exec",
+        "--json",
+        "--approval-mode",
+        "never",
+        "--trust-workspace",
+        "--disable-request-user-input",
+        "--no-foreign-personal-context",
+        "--contributor-mode",
+        "off",
+        "{PROMPT}"
+      ],
+      "parser": "muse-json",
+      "roleFile": "AGENTS.md"
     }
   },
   "agents": [
