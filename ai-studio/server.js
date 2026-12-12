@@ -431,6 +431,12 @@ function startTask(a, task) {
     // 직원별로 추가 허용할 도구 (예: 디자이너의 이미지 생성 MCP)
     const ai = args.indexOf('--allowedTools');
     if (ai >= 0 && (a.cfg.allowTools || []).length) args[ai + 1] += ',' + a.cfg.allowTools.join(',');
+    // Claude 모델 고르기: 직원별 설정(예: 감독은 Sonnet), 다른 AI 대신 일할 때는 fallbackModel(기본 Sonnet)
+    if (engineKey === 'claude') {
+      const isFallback = task.engine && task.engine !== a.cfg.engine;
+      const model = isFallback ? (SET.fallbackModel || {}).claude : (a.cfg.engine === 'claude' ? a.cfg.model : null);
+      if (model) args = args.concat(['--model', model]);
+    }
     args = args.concat(a.cfg.extraArgs || []);
     parser = e.parser;
     resultFromFile = !!e.resultFromFile;
@@ -951,6 +957,18 @@ async function handle(req, res) {
     a.cfg.engine = key;
     addChat({ from: 'system', text: `${nameOf(em[1])}의 AI를 ${CFG.engines[key].label}(으)로 바꿨어요${a.current ? ' (지금 하는 일이 끝난 뒤부터 적용)' : ''}` });
     pushAgent(em[1]);
+    return json(res, { ok: true });
+  }
+  // Claude 직원의 모델 바꾸기 ('' = 가장 좋은 기본 모델, 'sonnet' = 절약)
+  const mm = p.match(/^\/api\/agent\/([a-z0-9_-]+)\/model$/);
+  if (mm && agents[mm[1]] && req.method === 'POST') {
+    const body = await readBody(req);
+    const model = ['', 'sonnet', 'haiku'].includes(body.model) ? body.model : null;
+    if (model === null) return json(res, { error: '알 수 없는 모델이에요' }, 400);
+    try { updateLocalAgent(mm[1], { model }); } catch (e) { return json(res, { error: e.message }, 500); }
+    agents[mm[1]].cfg.model = model;
+    addChat({ from: 'system', text: `${nameOf(mm[1])}의 Claude 모델을 ${model ? model[0].toUpperCase() + model.slice(1) + ' (사용량 절약)' : '기본 (가장 좋은 모델)'}(으)로 바꿨어요` });
+    pushAgent(mm[1]);
     return json(res, { ok: true });
   }
   if (p === '/api/agents/engine-all' && req.method === 'POST') {

@@ -713,6 +713,7 @@ function renderManager() {
       <div class="mg-name"><b>${esc(fullName(a))}</b><small>${esc(a.role || '')}</small></div>
       <button type="button" class="btn sm mg-rules" data-rules="${id}">📋 지침</button>
       <select class="mg-engine" title="이 직원이 쓰는 AI">${engineOptions(a.engine)}</select>
+      ${a.engine === 'claude' ? `<select class="mg-model" title="Claude 모델 (가벼운 모델일수록 사용량이 덜 들어요)"><option value="" ${!a.model ? 'selected' : ''}>최고 모델</option><option value="sonnet" ${a.model === 'sonnet' ? 'selected' : ''}>Sonnet (절약)</option><option value="haiku" ${a.model === 'haiku' ? 'selected' : ''}>Haiku (최대 절약)</option></select>` : ''}
       ${id === S.lead ? '<span class="muted small mg-lead">팀 리더</span>' : `<button type="button" class="btn sm mg-del" ${a.status === 'working' ? 'disabled title="일하는 중이라 삭제할 수 없어요"' : ''}>삭제</button>`}
     </div>`;
   }).join('');
@@ -721,6 +722,11 @@ function renderManager() {
   document.querySelectorAll('.mg-engine').forEach((sel) => sel.addEventListener('change', async () => {
     const id = sel.closest('.mg-row').dataset.id;
     const j = await api(`/api/agent/${id}/engine`, { engine: sel.value });
+    if (!j.error) toast(`${S.agents[id].name} → ${sel.options[sel.selectedIndex].text} 적용 ✅`);
+  }));
+  document.querySelectorAll('.mg-model').forEach((sel) => sel.addEventListener('change', async () => {
+    const id = sel.closest('.mg-row').dataset.id;
+    const j = await api(`/api/agent/${id}/model`, { model: sel.value });
     if (!j.error) toast(`${S.agents[id].name} → ${sel.options[sel.selectedIndex].text} 적용 ✅`);
   }));
   document.querySelectorAll('.mg-del').forEach((b) => b.addEventListener('click', async () => {

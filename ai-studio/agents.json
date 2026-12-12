@@ -8,6 +8,9 @@
     "fallback": {
       "codex": "claude",
       "muse": "codex"
+    },
+    "fallbackModel": {
+      "claude": "sonnet"
     }
   },
   "engines": {
@@ -305,7 +308,8 @@
         "y": 50
       },
       "allowTools": [],
-      "extraArgs": []
+      "extraArgs": [],
+      "model": "sonnet"
     },
     {
       "id": "editor",
