@@ -787,6 +787,12 @@ function renderSetup(su) {
     const desc = users ? `쓰는 직원: ${esc(users)}` : e.backup ? '선택: 다른 AI가 멈추면 대신 일해요 (없어도 됨)' : '지금 쓰는 직원 없음 (선택)';
     if (!e.installed) rows.push(suRow('⬇️', `${esc(e.label)} — 설치 필요`, desc, false, `<button class="btn sm dark" data-su="install:${e.key}">설치하기</button>`));
     else if (e.loggedIn === false) rows.push(suRow('🔑', `${esc(e.label)} — 로그인 필요`, desc + (e.key === 'claude' ? ' · Claude 유료 구독 계정으로 로그인' : e.key === 'codex' ? ' · ChatGPT 계정으로 로그인' : ''), false, `<button class="btn sm dark" data-su="login:${e.key}">로그인하기</button>`));
+    else if (e.key === 'muse') {
+      // Muse 는 로그인 상태를 미리 알 수 없어서 로그인 버튼을 항상 보여줌. 감독을 Muse로 바꾸는 버튼도 제공
+      const sup = S.agents.supervisor;
+      const swap = sup && sup.engine !== 'muse' ? `<button class="btn sm dark" data-muse-sup="1">감독을 Muse로 바꾸기</button>` : '';
+      rows.push(suRow('✅', `${esc(e.label)}`, desc + ' · 설치됨 (처음이면 로그인 한 번)', true, `<button class="btn sm" data-su="login:muse">로그인하기</button>${swap}<button class="btn sm" data-su="install:muse" title="최신 버전으로 다시 설치">업데이트</button>`));
+    }
     else rows.push(suRow('✅', `${esc(e.label)}`, desc + ' · 준비 완료', true, `<button class="btn sm" data-su="install:${e.key}" title="최신 버전으로 다시 설치">업데이트</button>`));
   }
   rows.push(su.ffmpeg
@@ -795,6 +801,10 @@ function renderSetup(su) {
   $('#suList').innerHTML = rows.join('');
   const need = su.engines.filter((e) => e.needed && (!e.installed || e.loggedIn === false));
   $('#suSummary').innerHTML = need.length ? `<span style="color:#d6336c">남은 준비 ${need.length}개</span>` : '<span style="color:#2a9a63">모든 준비가 끝났어요 🎉</span>';
+  document.querySelectorAll('[data-muse-sup]').forEach((b) => b.addEventListener('click', async () => {
+    const j = await api('/api/agent/supervisor/engine', { engine: 'muse' });
+    if (j.ok) { toast('감독 눈이 이제 Muse로 검수해요 (Claude 사용량 절약)'); b.remove(); }
+  }));
   document.querySelectorAll('[data-su]').forEach((b) => b.addEventListener('click', () => {
     const [kind, what] = b.dataset.su.split(':');
     runSetup(kind, what, b.closest('.su-row').querySelector('b').textContent);

@@ -1085,7 +1085,7 @@ async function loggedIn(key) {
 }
 async function setupStatus() {
   const used = new Set(order.map((id) => agents[id].cfg.engine));
-  const keys = Object.keys(CFG.engines).filter((k) => (k !== 'gemini' && k !== 'muse') || used.has(k));
+  const keys = Object.keys(CFG.engines).filter((k) => k === 'muse' ? !IS_WIN : k !== 'gemini' || used.has(k));
   const engines = [];
   for (const key of keys) {
     const installed = MOCK ? true : await checkEngine(key);
@@ -1108,6 +1108,8 @@ function setupCommand(kind, what) {
       ? ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://claude.ai/install.ps1 | iex']]
       : ['bash', ['-c', 'curl -fsSL https://claude.ai/install.sh | bash']];
     if (what === 'codex') return ['npm', ['install', '-g', '--prefix', NPM_PREFIX, '@openai/codex@latest']];
+    // Muse Code(Meta): Mac·리눅스 전용. 공식 설치 스크립트가 ~/.local/bin 에 설치
+    if (what === 'muse' && !IS_WIN) return ['bash', ['-c', 'curl -fsSL https://dev.meta.ai/install.sh | bash']];
     if (what === 'ffmpeg') return IS_WIN
       ? ['winget', ['install', '-e', '--id', 'Gyan.FFmpeg', '--accept-package-agreements', '--accept-source-agreements']]
       : ['brew', ['install', 'ffmpeg']];
